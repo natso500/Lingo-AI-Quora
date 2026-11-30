@@ -30,9 +30,14 @@ with sync_playwright() as p:
     finish(page,j)
     assert page.locator('.lingo-tools[aria-busy=true]').count()==0
     assert page.locator('.lingo-inline').count()==4
+    assert page.locator('.lingo-inline.lingo-reveal').count()==2
+    assert page.locator('.lingo-inline').nth(1).evaluate("e=>getComputedStyle(e).animationDelay")=='0.065s'
+    assert page.locator('.lingo-inline').first.evaluate("e=>getComputedStyle(e).animationName")=='lingo-reveal'
+    assert page.get_by_text('First paragraph.',exact=True).evaluate("e=>getComputedStyle(e).opacity")=='1'
     assert page.locator('.lingo-folded').count()==1
     page.locator('.lingo-more').click()
     assert page.locator('.lingo-folded').count()==0
+    assert page.locator('.lingo-inline').nth(2).evaluate("e=>getComputedStyle(e).animationName")=='lingo-reveal'
     assert page.evaluate('window.__lingoQuora.take()') is None
     page.locator('.lingo-more').click()
     assert page.locator('.lingo-folded').count()==1
@@ -64,6 +69,7 @@ with sync_playwright() as p:
     assert page.locator('[data-testid=answer-content]').evaluate("e=>getComputedStyle(e).opacity")=='1'
     assert page.get_by_text('Late paragraph.',exact=True).is_visible()
     finish(page,j);assert page.locator('.lingo-inline').count()==3
+    assert page.locator('.lingo-inline.lingo-reveal').count()==1
     assert page.locator('.lingo-awaiting').count()==0
     # Replacement of body after translation: restore cached translations,
     # request only genuinely new paragraphs.
@@ -116,6 +122,7 @@ with sync_playwright() as p:
     assert page.get_by_text('Keep reading.',exact=True).is_visible()
     page.evaluate('j=>window.__lingoQuora.finish(j.id,JSON.stringify(j.blocks.map(x=>({id:x.id,text:"ترجمة "+x.text}))),false,"only")',j)
     assert page.locator('.lingo-source-hidden').count()==2
+    assert page.locator('.lingo-inline').first.evaluate("e=>getComputedStyle(e).animationName")=='none'
     assert page.locator('.lingo-tools[aria-busy=true]').count()==0
     page.locator('.lingo-btn').click();assert page.locator('.lingo-source-hidden').count()==0
     browser.close()

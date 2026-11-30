@@ -52,7 +52,8 @@ with sync_playwright() as p:
     page.evaluate("window.__testJob=null;document.querySelector('[data-testid=answer-content]').insertAdjacentHTML('beforeend','<p>Late paragraph.</p>')")
     j=job(page);assert [b['text'] for b in j['blocks']]==['Late paragraph.'],j
     assert page.locator('.lingo-awaiting').count()==1
-    assert page.locator('[data-testid=answer-content]').evaluate("e=>getComputedStyle(e).opacity")=='0'
+    assert page.locator('[data-testid=answer-content]').evaluate("e=>getComputedStyle(e).opacity")=='1'
+    assert page.locator('.lingo-awaiting').evaluate("e=>e.textContent")=='Late paragraph.'
     finish(page,j);assert page.locator('.lingo-inline').count()==3
     assert page.locator('.lingo-awaiting').count()==0
     # Replacement of body after translation: restore cached translations,
@@ -65,12 +66,31 @@ with sync_playwright() as p:
     fixture(page,'''<article><h2 data-testid="question-title">New control?</h2><div data-testid="answer-content"><p>Preview.</p></div></article>''')
     page.locator('.lingo-btn').click();j=job(page);finish(page,j)
     page.evaluate('''()=>{window.__testJob=null;const b=document.createElement('span');b.id='nativeMore';b.textContent='(more)';b.onclick=()=>{b.remove();setTimeout(()=>document.querySelector('[data-testid=answer-content]').insertAdjacentHTML('beforeend','<p>Hidden ending.</p>'),350)};document.querySelector('article').append(b)}''')
-    page.locator('#nativeMore').click();assert page.locator('.lingo-awaiting').count()==1
+    page.locator('#nativeMore').click();assert page.locator('[data-testid=answer-content]').evaluate("e=>getComputedStyle(e).opacity")=='1'
     j=job(page);assert [b['text'] for b in j['blocks']]==['Hidden ending.'],j
     page.evaluate('j=>window.__lingoQuora.finish(j.id,"network failure",true,"both")',j)
-    assert page.locator('.lingo-awaiting').count()==1
+    assert page.locator('.lingo-awaiting').count()==0
     page.evaluate('window.__testJob=null');page.locator('.lingo-btn').click();j=job(page)
     finish(page,j);assert page.locator('.lingo-awaiting').count()==0
     assert page.locator('.lingo-inline').count()==3
+    # Images visible in the preview must survive expansion, translation and folding.
+    fixture(page,'''<article><h2 data-testid="question-title">Media question?</h2><div data-testid="answer-content"><p>Preview.</p><img id="previewImage" width="100" height="80" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='80'%3E%3Crect width='100' height='80' fill='red'/%3E%3C/svg%3E"><button onclick="this.outerHTML='<p>Ending.</p>'">Read more</button></div></article>''')
+    page.locator('.lingo-btn').click();j=job(page)
+    assert page.locator('#previewImage').evaluate("e=>e.isConnected && getComputedStyle(e).opacity==='1' && !e.closest('.lingo-awaiting,.lingo-source-hidden')")
+    finish(page,j)
+    assert page.locator('#previewImage').evaluate("e=>e.getBoundingClientRect().bottom<=e.closest('[data-testid=answer-content]').getBoundingClientRect().bottom+1")
+    page.locator('.lingo-more').click()
+    assert page.locator('#previewImage').is_visible()
+    assert page.evaluate('window.__lingoQuora.take()') is None
+    # Late new text and embedded media: never hide the body or any media container.
+    page.evaluate("window.__testJob=null;document.querySelector('[data-testid=answer-content]').insertAdjacentHTML('beforeend','<figure><img id=lateImage width=50 height=50></figure><p>Late text.</p>')")
+    j=job(page);assert [b['text'] for b in j['blocks']]==['Late text.'],j
+    assert page.locator('#lateImage').evaluate("e=>!e.closest('.lingo-awaiting,.lingo-source-hidden')")
+    finish(page,j)
+    # Native mutations outside translated card must not repeatedly extract its text.
+    page.evaluate('''()=>{window.__clones=0;const old=Element.prototype.cloneNode;Element.prototype.cloneNode=function(...args){if(this.closest('article'))window.__clones++;return old.apply(this,args)};const extra=document.createElement('div');document.body.append(extra);for(let i=0;i<300;i++){const n=document.createElement('span');n.textContent='Feed update '+i;extra.append(n);}}''')
+    page.wait_for_timeout(500)
+    assert page.evaluate('window.__clones')==0
+    assert page.evaluate('window.__lingoQuora.take()') is None
     browser.close()
 print('Reader browser fixtures passed (multi-card, full expansion, inline toggle, mid-paragraph, navigation guard, nested plain span, delayed content, late append, DOM replacement)')

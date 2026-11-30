@@ -1,4 +1,4 @@
-# Lingo AI — Quora Edition v0.4.0
+# Lingo AI — Quora Edition v0.7.0
 
 Android 8+ experimental Quora reader with per-post AI translation and local Sign in with ChatGPT (Token Sharing). Adapted from [Lingo AI Android](https://github.com/natso500/Lingo-AI-Android). No API key, relay service, external server or running Termux required for translation. The Android app opens the system browser for OAuth authorization, receives the redirect on a temporary loopback listener, validates identity and granted scope, and stores its credentials encrypted with Android Keystore. Translation itself uses OpenAI online, not offline inference. Eligible accounts only; plan limits apply. No paid API fallback.
 
@@ -45,3 +45,10 @@ One compact action per discovered answer card. The title and body share one job 
 - Keep a per-post in-memory translation cache. When Quora replaces or appends matching answer text, reuse exact translated blocks and request only new blocks. Hide the answer temporarily while completing delayed translations; on a recovery failure show retry rather than exposing untranslated additions.
 - Preserve the custom fold and existing translation when the full answer can be acquired during the initial tap. Content unavailable until actual navigation, access restrictions, or delayed server response cannot be guaranteed to be prefetched. Only the selected post is processed; no access restriction bypass.
 - Browser fixture tests: `python tests/reader.browser.py` (requires Playwright and Chromium at `/usr/bin/chromium`). Fixtures exercise nested controls, delayed multi-stage content, replacement, caching and retry; actual Quora mobile DOM still requires live testing.
+
+## v0.7.0 — Media preservation and lighter reader
+- Do not mask the answer container during translation. Mask only newly discovered text-only blocks, never media or the original visible preview. Unmask on errors and offer retry; a failed request must not leave the page blank.
+- Preserve preview media when calculating the folded preview height; if expansion replaces the preview media nodes, leave the answer expanded instead of risking clipping them.
+- Filter extension-owned DOM mutations; batch native updates and reconcile affected cards only. Process paragraph candidates bottom-up rather than repeatedly cloning nested subtrees.
+- Regression fixtures cover visible images during translation, image preservation after folding, late media, and unrelated feed mutations. Mixed text/media containers may not be translated if their text cannot be isolated safely. Live Quora WebView behavior and Android build still require testing.
+- Local ChatGPT authorization and translation backend unchanged.

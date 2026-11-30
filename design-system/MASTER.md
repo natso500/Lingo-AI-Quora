@@ -1,0 +1,8 @@
+# Lingo AI Quora • Glass UI
+- Background: deep navy / indigo / teal gradient; cards: layered translucent surfaces and one-pixel borders.
+- Text: #F2F1FF primary, #B9BBD1 secondary, #82EAD4 status, #A69AFF accent.
+- Primary actions: lavender-to-mint gradient with dark text, minimum 48dp target.
+- Settings: full-screen RTL, grouped account, model, network, translation, privacy; fixed save action and scrollable content.
+- Errors: plain Arabic, actionable, no token or credential output.
+- Network fallback is explicit opt-in; connection and model state update separately.
+- Glass-inspired visual effects, not true background blur. Verify contrast and layout on physical Android devices.

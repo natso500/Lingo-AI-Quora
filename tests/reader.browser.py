@@ -31,7 +31,7 @@ with sync_playwright() as p:
     assert page.locator('.lingo-tools[aria-busy=true]').count()==0
     assert page.locator('.lingo-inline').count()==4
     assert page.locator('.lingo-inline.lingo-reveal').count()==2
-    assert page.locator('.lingo-inline').nth(1).evaluate("e=>getComputedStyle(e).animationDelay")=='0.065s'
+    assert page.locator('.lingo-inline').nth(1).evaluate("e=>getComputedStyle(e).animationDelay")=='0.15s'
     assert page.locator('.lingo-inline').first.evaluate("e=>getComputedStyle(e).animationName")=='lingo-reveal'
     assert page.get_by_text('First paragraph.',exact=True).evaluate("e=>getComputedStyle(e).opacity")=='1'
     assert page.locator('.lingo-folded').count()==1
@@ -125,5 +125,30 @@ with sync_playwright() as p:
     assert page.locator('.lingo-inline').first.evaluate("e=>getComputedStyle(e).animationName")=='none'
     assert page.locator('.lingo-tools[aria-busy=true]').count()==0
     page.locator('.lingo-btn').click();assert page.locator('.lingo-source-hidden').count()==0
+    # Independent comment jobs, delayed insertions and slow reveal.
+    page.emulate_media(reduced_motion='no-preference')
+    fixture(page,'''<article><h2 data-testid="question-title">Question?</h2><div data-testid="answer-content"><p>Answer only.</p><div data-testid="comment"><span data-testid="comment-text">First comment.</span></div></div><div data-testid="comment"><div class="puppeteer_test_comment_content">Second comment.</div></div></article>''')
+    assert page.locator('.lingo-comment-tools').count()==2
+    assert page.locator('.lingo-tools:not(.lingo-comment-tools)').count()==1
+    page.locator('.lingo-tools:not(.lingo-comment-tools) .lingo-btn').click();j=job(page)
+    assert [b['text'] for b in j['blocks']]==['Question?','Answer only.'],j
+    finish(page,j)
+    assert page.locator('.lingo-inline').first.evaluate("e=>getComputedStyle(e).animationDuration")=='0.95s'
+    page.evaluate('window.__testJob=null')
+    page.locator('.lingo-comment-tools .lingo-btn').first.click();j=job(page)
+    assert [b['text'] for b in j['blocks']]==['First comment.'],j
+    assert page.get_by_text('First comment.',exact=True).is_visible()
+    finish(page,j);assert page.locator('.lingo-comment-inline').count()==1
+    assert page.locator('.lingo-comment-inline').evaluate("e=>getComputedStyle(e).animationDuration")=='0.95s'
+    page.locator('.lingo-comment-tools .lingo-btn').first.click();assert not page.locator('.lingo-comment-inline').is_visible()
+    page.locator('.lingo-comment-tools .lingo-btn').first.click();assert page.locator('.lingo-comment-inline').is_visible()
+    assert page.evaluate('window.__lingoQuora.take()') is None
+    page.evaluate("document.querySelector('article').insertAdjacentHTML('beforeend','<div data-testid=comment><p data-testid=comment-body>New reply.</p></div>')")
+    page.wait_for_function("document.querySelectorAll('.lingo-comment-tools').length===3")
+    page.evaluate('window.__testJob=null');page.locator('.lingo-comment-tools .lingo-btn').last.click();j=job(page)
+    assert [b['text'] for b in j['blocks']]==['New reply.'],j
+    page.evaluate('j=>window.__lingoQuora.finish(j.id,"network failure",true,"both")',j)
+    assert page.locator('.lingo-comment-tools .lingo-btn').last.is_enabled()
+    assert page.get_by_text('New reply.',exact=True).is_visible()
     browser.close()
 print('Reader browser fixtures passed (multi-card, full expansion, inline toggle, mid-paragraph, navigation guard, nested plain span, delayed content, late append, DOM replacement)')

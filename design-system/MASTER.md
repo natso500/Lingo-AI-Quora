@@ -12,3 +12,4 @@
 - Translation is user-initiated; optional confirmation setting defaults off.
 
 - One small translation action per answer card, 44px touch target. Title and body in a single job; expanded content is revealed by the local more/less control when possible.
+- Pending translation: preserve original text and images; one compact rotating indicator inside the existing action, status adjacent to it, and no blocking overlay. Respect reduced-motion preferences. Stop animation on success or error; only hide originals after success when translation-only mode is explicitly selected.

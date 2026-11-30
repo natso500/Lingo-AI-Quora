@@ -21,7 +21,14 @@ with sync_playwright() as p:
     assert page.locator('.lingo-btn').count()==2
     page.locator('.lingo-btn').first.click();j=job(page)
     assert [b['text'] for b in j['blocks']]==['Question one?','First paragraph.','Second paragraph.','Third paragraph.'],j
+    assert page.locator('.lingo-tools[aria-busy=true]').count()==1
+    assert page.locator('.lingo-btn').first.is_disabled()
+    assert page.locator('.lingo-btn span').first.evaluate("e=>getComputedStyle(e,'::before').animationName")=='lingo-spin'
+    assert page.get_by_text('First paragraph.',exact=True).is_visible()
+    assert page.get_by_text('Third paragraph.',exact=True).is_visible()
+    assert page.locator('.lingo-source-hidden,.lingo-awaiting,.lingo-folded').count()==0
     finish(page,j)
+    assert page.locator('.lingo-tools[aria-busy=true]').count()==0
     assert page.locator('.lingo-inline').count()==4
     assert page.locator('.lingo-folded').count()==1
     page.locator('.lingo-more').click()
@@ -51,9 +58,11 @@ with sync_playwright() as p:
     page.locator('.lingo-btn').click();j=job(page);finish(page,j)
     page.evaluate("window.__testJob=null;document.querySelector('[data-testid=answer-content]').insertAdjacentHTML('beforeend','<p>Late paragraph.</p>')")
     j=job(page);assert [b['text'] for b in j['blocks']]==['Late paragraph.'],j
-    assert page.locator('.lingo-awaiting').count()==1
+    assert page.locator('.lingo-awaiting').count()==0
+    assert page.locator('.lingo-tools[aria-busy=true]').count()==1
+    assert page.locator('.lingo-inline').count()==2
     assert page.locator('[data-testid=answer-content]').evaluate("e=>getComputedStyle(e).opacity")=='1'
-    assert page.locator('.lingo-awaiting').evaluate("e=>e.textContent")=='Late paragraph.'
+    assert page.get_by_text('Late paragraph.',exact=True).is_visible()
     finish(page,j);assert page.locator('.lingo-inline').count()==3
     assert page.locator('.lingo-awaiting').count()==0
     # Replacement of body after translation: restore cached translations,
@@ -69,7 +78,9 @@ with sync_playwright() as p:
     page.locator('#nativeMore').click();assert page.locator('[data-testid=answer-content]').evaluate("e=>getComputedStyle(e).opacity")=='1'
     j=job(page);assert [b['text'] for b in j['blocks']]==['Hidden ending.'],j
     page.evaluate('j=>window.__lingoQuora.finish(j.id,"network failure",true,"both")',j)
-    assert page.locator('.lingo-awaiting').count()==0
+    assert page.locator('.lingo-awaiting,.lingo-tools[aria-busy=true]').count()==0
+    assert page.get_by_text('Hidden ending.',exact=True).is_visible()
+    assert page.locator('.lingo-btn').is_enabled()
     page.evaluate('window.__testJob=null');page.locator('.lingo-btn').click();j=job(page)
     finish(page,j);assert page.locator('.lingo-awaiting').count()==0
     assert page.locator('.lingo-inline').count()==3
@@ -92,5 +103,20 @@ with sync_playwright() as p:
     page.wait_for_timeout(500)
     assert page.evaluate('window.__clones')==0
     assert page.evaluate('window.__lingoQuora.take()') is None
+    # Initial failure, reduced-motion support and translation-only mode.
+    fixture(page,"""<article><h2 data-testid='question-title'>Failure question?</h2><div data-testid='answer-content'><p>Keep reading.</p></div></article>""")
+    page.emulate_media(reduced_motion='reduce')
+    page.locator('.lingo-btn').click();j=job(page)
+    assert page.locator('.lingo-btn span').evaluate("e=>getComputedStyle(e,'::before').animationName")=='none'
+    assert page.get_by_text('Keep reading.',exact=True).is_visible()
+    page.evaluate('j=>window.__lingoQuora.finish(j.id,"network failure",true,"only")',j)
+    assert page.locator('.lingo-tools[aria-busy=true],.lingo-source-hidden').count()==0
+    assert page.get_by_text('Keep reading.',exact=True).is_visible()
+    page.evaluate('window.__testJob=null');page.locator('.lingo-btn').click();j=job(page)
+    assert page.get_by_text('Keep reading.',exact=True).is_visible()
+    page.evaluate('j=>window.__lingoQuora.finish(j.id,JSON.stringify(j.blocks.map(x=>({id:x.id,text:"ترجمة "+x.text}))),false,"only")',j)
+    assert page.locator('.lingo-source-hidden').count()==2
+    assert page.locator('.lingo-tools[aria-busy=true]').count()==0
+    page.locator('.lingo-btn').click();assert page.locator('.lingo-source-hidden').count()==0
     browser.close()
 print('Reader browser fixtures passed (multi-card, full expansion, inline toggle, mid-paragraph, navigation guard, nested plain span, delayed content, late append, DOM replacement)')

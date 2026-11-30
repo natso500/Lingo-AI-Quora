@@ -38,5 +38,39 @@ with sync_playwright() as p:
     page.locator('.lingo-more').click();assert page.evaluate('window.__lingoQuora.take()') is None
     fixture(page,'''<article><h2 data-testid="question-title">Question?</h2><div data-testid="answer-content"><p>First paragraph.</p><a href="/different-post">Read more</a></div></article>''')
     page.locator('.lingo-btn').click();page.wait_for_function("document.querySelector('.lingo-note').textContent.includes('صفحة أخرى')");assert page.evaluate('window.__lingoQuora.take()') is None
+    # Quora-style unmarked inline span, deeply nested outside the body;
+    # replacement appears in two asynchronous stages.
+    fixture(page,'''<article><h2 data-testid="question-title">Delayed question?</h2><div class="outer"><div data-testid="answer-content"><p>Preview.</p></div><div><div><div><span id="more" onclick="this.remove();setTimeout(()=>document.querySelector('[data-testid=answer-content]').innerHTML='<p>Preview.</p><p>Second.</p>',300);setTimeout(()=>document.querySelector('[data-testid=answer-content]').innerHTML='<p>Preview.</p><p>Second.</p><p>Last.</p>',1250)">… (more)</span></div></div></div></div></article>''')
+    page.locator('.lingo-btn').click();j=job(page)
+    assert [b['text'] for b in j['blocks']]==['Delayed question?','Preview.','Second.','Last.'],j
+    finish(page,j);page.locator('.lingo-more').click()
+    assert page.locator('.lingo-inline').count()==4
+    assert page.evaluate('window.__lingoQuora.take()') is None
+    # Site can append a new paragraph after an apparently complete answer.
+    fixture(page,'''<article><h2 data-testid="question-title">Late question?</h2><div data-testid="answer-content"><p>Preview.</p></div></article>''')
+    page.locator('.lingo-btn').click();j=job(page);finish(page,j)
+    page.evaluate("window.__testJob=null;document.querySelector('[data-testid=answer-content]').insertAdjacentHTML('beforeend','<p>Late paragraph.</p>')")
+    j=job(page);assert [b['text'] for b in j['blocks']]==['Late paragraph.'],j
+    assert page.locator('.lingo-awaiting').count()==1
+    assert page.locator('[data-testid=answer-content]').evaluate("e=>getComputedStyle(e).opacity")=='0'
+    finish(page,j);assert page.locator('.lingo-inline').count()==3
+    assert page.locator('.lingo-awaiting').count()==0
+    # Replacement of body after translation: restore cached translations,
+    # request only genuinely new paragraphs.
+    page.evaluate("window.__testJob=null;document.querySelector('[data-testid=answer-content]').outerHTML='<div data-testid=answer-content><p>Preview.</p><p>Late paragraph.</p><p>New ending.</p></div>'")
+    j=job(page);assert [b['text'] for b in j['blocks']]==['New ending.'],j
+    finish(page,j);assert page.locator('.lingo-inline').count()==4
+    assert page.locator('.lingo-awaiting').count()==0
+    # A native expansion control appears after the initial translation.
+    fixture(page,'''<article><h2 data-testid="question-title">New control?</h2><div data-testid="answer-content"><p>Preview.</p></div></article>''')
+    page.locator('.lingo-btn').click();j=job(page);finish(page,j)
+    page.evaluate('''()=>{window.__testJob=null;const b=document.createElement('span');b.id='nativeMore';b.textContent='(more)';b.onclick=()=>{b.remove();setTimeout(()=>document.querySelector('[data-testid=answer-content]').insertAdjacentHTML('beforeend','<p>Hidden ending.</p>'),350)};document.querySelector('article').append(b)}''')
+    page.locator('#nativeMore').click();assert page.locator('.lingo-awaiting').count()==1
+    j=job(page);assert [b['text'] for b in j['blocks']]==['Hidden ending.'],j
+    page.evaluate('j=>window.__lingoQuora.finish(j.id,"network failure",true,"both")',j)
+    assert page.locator('.lingo-awaiting').count()==1
+    page.evaluate('window.__testJob=null');page.locator('.lingo-btn').click();j=job(page)
+    finish(page,j);assert page.locator('.lingo-awaiting').count()==0
+    assert page.locator('.lingo-inline').count()==3
     browser.close()
-print('Reader browser fixtures passed (multi-card, full expansion, inline toggle, mid-paragraph, navigation guard)')
+print('Reader browser fixtures passed (multi-card, full expansion, inline toggle, mid-paragraph, navigation guard, nested plain span, delayed content, late append, DOM replacement)')

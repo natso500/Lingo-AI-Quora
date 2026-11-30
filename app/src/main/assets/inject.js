@@ -15,18 +15,20 @@
 .lingo-btn:disabled{opacity:.55}.lingo-note{font:12px/1.5 system-ui;flex:1;overflow-wrap:anywhere;color:inherit}
 .lingo-inline{display:block;box-sizing:border-box;margin:10px 0 18px;padding:0;border:0;background:transparent;box-shadow:none;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;text-align:start;unicode-bidi:isolate;color:inherit;font-family:inherit;font-size:inherit}
 .lingo-inline[dir="rtl"]{text-align:right}.lingo-inline[dir="ltr"]{text-align:left}.lingo-inline[hidden],.lingo-source-hidden{display:none!important}
-.lingo-folded{max-height:var(--lingo-height)!important;overflow:hidden!important;position:relative!important}
+.lingo-awaiting{opacity:0!important;pointer-events:none!important}.lingo-folded{max-height:var(--lingo-height)!important;overflow:hidden!important;position:relative!important}
 .lingo-more{appearance:none;background:none;border:0;color:#3867b5;font:600 14px system-ui;padding:8px 0;cursor:pointer;min-height:44px;display:block}
 @media(prefers-color-scheme:dark){.lingo-more{color:#a9bfff}}
 `; (document.head||document.documentElement).append(style);
   const norm=s=>String(s||'').replace(/\s+/g,' ').trim();
   const visible=e=>!!e&&e.isConnected&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
-  const clean=e=>visible(e)&&!e.closest(own)&&!e.closest(ignore);
-  const moreLabel=s=>/^(?:\(?\s*(?:more|read more|see more|show more|view more|continue reading|read full answer|show full answer|expand|عرض المزيد|قراءة المزيد|اقرأ المزيد|إظهار المزيد|المزيد|متابعة القراءة)\s*\)?)[.…»›\s]*$/i.test(norm(s));
-  function isMore(e){return moreLabel(e.getAttribute('aria-label')||e.innerText||e.textContent)||e.matches('[data-testid="read-more"],[data-testid="show-more"],[class*="puppeteer_test_read_more"]');}
+  const clean=e=>(visible(e)||e.classList.contains('lingo-source-hidden'))&&!e.closest(own)&&!e.closest(ignore);
+  const moreLabel=s=>/^(?:[.…·\s]*[（(]?\s*(?:more|read more|see more|show more|view more|continue reading|read full (?:answer|post)|show full (?:answer|post)|expand|عرض المزيد|قراءة المزيد|اقرأ المزيد|إظهار المزيد|المزيد|متابعة القراءة)\s*[）)]?)[.…»›\s]*$/i.test(norm(s));
+  const moreSelector='[data-testid="read-more"],[data-testid="show-more"],[class*="puppeteer_test_read_more"],[class*="puppeteer_test_more_link"]';
+  function isMore(e){return !!e&&e.nodeType===1&&(e.matches(moreSelector)||moreLabel(e.getAttribute('aria-label'))||moreLabel(e.innerText||e.textContent));}
   function localControl(e){const a=e.closest('a[href]');if(!a)return true;const href=a.getAttribute('href')||'';return href==='#'||href.startsWith('#');}
-  function controls(r){return [...r.card.querySelectorAll('button,[role="button"],a,span[tabindex],span[onclick],span[class*="cursor"],[data-testid="read-more"],[data-testid="show-more"],[class*="puppeteer_test_read_more"]')].filter(e=>visible(e)&&!e.closest(own)&&isMore(e)&&!e.closest(strongTitle)&&!e.closest('nav,footer')&&(r.body.contains(e)||e.parentElement===r.body.parentElement||e.parentElement?.parentElement===r.body.parentElement));}
-  function sourceText(el){const copy=el.cloneNode(true);copy.querySelectorAll(own+','+ignore+',a,[data-testid="read-more"],[data-testid="show-more"],[class*="puppeteer_test_read_more"]').forEach(e=>{if(e.matches(own+','+ignore)||isMore(e))e.remove();});return (copy.textContent||'').trim();}
+  function controlScope(r,e){return r.card.contains(e)&&!e.closest(own)&&!e.closest('nav,footer')&&!e.closest(strongTitle)&&(r.body.contains(e)||(!e.contains(r.body)&&!!(r.body.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING)));}
+  function controls(r){const candidates=[...r.card.querySelectorAll('button,[role="button"],a,span,div,'+moreSelector)].filter(e=>visible(e)&&controlScope(r,e)&&isMore(e));return candidates.filter(e=>!candidates.some(x=>x!==e&&e.contains(x))).map(e=>{const clickable=e.closest('button,[role="button"],a,[tabindex],'+moreSelector);return clickable&&controlScope(r,clickable)&&isMore(clickable)?clickable:e;}).filter((e,i,a)=>a.indexOf(e)===i);}
+  function sourceText(el){const copy=el.cloneNode(true);copy.querySelectorAll(own+','+ignore+',a,span,div,'+moreSelector).forEach(e=>{if(e.matches(own+','+ignore)||isMore(e))e.remove();});return (copy.textContent||'').trim();}
   function parts(root){
     const semantic='h1,h2,h3,h4,h5,h6,p,li,blockquote,pre,[role="heading"]';
     const candidates=[...root.querySelectorAll(block)].filter(e=>clean(e)&&!isMore(e)&&sourceText(e)&&!e.querySelector('img,video,iframe,table,svg')&&!Array.from(e.querySelectorAll(block)).some(x=>clean(x)&&!isMore(x)&&sourceText(x)));
@@ -45,7 +47,7 @@
   }
   function currentBody(r){if(r.body.isConnected&&r.card.contains(r.body))return r.body;const rs=rootsIn(r.card);return rs.length===1?rs[0]:null;}
   function setButton(r,s){r.label.textContent=s;r.b.setAttribute('aria-label',s);}
-  function fullParts(r){const body=currentBody(r);if(!body)return [];r.body=body;if(r.bar&&!r.bar.isConnected)body.insertAdjacentElement('beforebegin',r.bar);const t=findTitle(r.card,body)||r.title;const all=parts(body);if(t&&t.isConnected&&!body.contains(t)&&sourceText(t))all.unshift({el:t,text:sourceText(t),title:true});return all;}
+  function fullParts(r){const body=currentBody(r);if(!body)return [];r.body=body;if(r.guard)body.classList.add('lingo-awaiting');if(r.bar&&!r.bar.isConnected)body.insertAdjacentElement('beforebegin',r.bar);const t=findTitle(r.card,body)||r.title;const all=parts(body);if(t&&t.isConnected&&!body.contains(t)&&sourceText(t))all.unshift({el:t,text:sourceText(t),title:true});return all;}
   function fitFold(r){if(!r.fold||r.expanded||!r.body.isConnected)return;const previews=r.rendered.filter(x=>!x.title&&x.preview);if(!previews.length)return;const last=previews[previews.length-1];const base=r.body.getBoundingClientRect();const bottom=Math.max(last.el.getBoundingClientRect().bottom,last.out.hidden?0:last.out.getBoundingClientRect().bottom);if(bottom>base.top)r.body.style.setProperty('--lingo-height',Math.ceil(bottom-base.top+5)+'px');}
   function fold(r){if(!r.fold||!r.body.isConnected)return;if(r.body===r.card||r.parts.some(x=>!x.title&&x.el===r.body))return; if(!r.more){r.more=document.createElement('button');r.more.type='button';r.more.className='lingo-more';r.more.textContent='عرض المزيد';r.more.setAttribute('aria-expanded','false');r.body.insertAdjacentElement('afterend',r.more);r.more.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();r.expanded=!r.expanded;r.body.classList.toggle('lingo-folded',!r.expanded);r.more.textContent=r.expanded?'عرض أقل':'عرض المزيد';r.more.setAttribute('aria-expanded',String(r.expanded));if(!r.expanded)fitFold(r);});}r.expanded=false;r.body.classList.add('lingo-folded');fitFold(r);}
   function toggle(r){r.visible=!r.visible;for(const x of r.rendered){x.out.hidden=!r.visible;x.el.classList.toggle('lingo-source-hidden',r.visible&&r.mode==='only');}setButton(r,r.visible?'إخفاء':'ترجمة');fitFold(r);}
@@ -64,41 +66,46 @@
     else{const next=el.cloneNode(false);next.removeAttribute('id');next.append(rest);el.insertAdjacentElement('afterend',next);}
   }
   const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const signature=ps=>ps.map(p=>norm(p.text)).join(' ');
+  function mask(r,on){r.guard=on;if(on){const b=currentBody(r);if(b){r.body=b;b.classList.add('lingo-awaiting');}}else{r.card.querySelectorAll('.lingo-awaiting').forEach(e=>e.classList.remove('lingo-awaiting'));r.body.classList.remove('lingo-awaiting');}}
+  function enqueue(r,ps){const missing=ps.filter(p=>!r.cache.has(p.text)),total=missing.reduce((sum,x)=>sum+x.text.length,0);if(!ps.length||total>20000||missing.length>150||missing.some(x=>x.text.length>12000))throw Error('المنشور طويل جدًا أو لم يمكن قراءته بالكامل.');r.parts=ps;r.pending=missing;if(!missing.length){render(r);return;}const id=String(++seq);records.set(id,r);queue.push({id,blocks:missing.map((x,i)=>({id:i,text:x.text}))});setButton(r,'جارٍ الترجمة…');}
+  async function waitExpansion(r,old){let changed=false,last='',stable=0;for(let i=0;i<50;i++){await sleep(200);if(!r.card.isConnected)throw Error('تغير المنشور، حاول مرة أخرى.');const now=signature(fullParts(r).filter(x=>!x.title));if(now.length>old.length||now!==old&&now.length>=old.length)changed=true;stable=now===last?stable+1:0;last=now;if(changed&&stable>=7&&!controls(r).length)return true;if(changed&&stable>=12)return true;}return changed;}
   async function start(r){
     r.b.disabled=true;setButton(r,'جارٍ التحضير…');r.note.textContent='';
-    let before=fullParts(r).filter(x=>!x.title);let previewCount=before.length;
-    let more=controls(r);let expanded=false;
-    if(more.length){
-      // Only click a genuine, local expansion control; never follow a link to another post or bypass gated content.
-      let rounds=0;
-      while(more.length&&rounds++<4){const c=more.find(localControl);if(!c)throw Error('افتح المنشور الكامل لترجمته؛ الرابط ينقلك إلى صفحة أخرى.');const old=fullParts(r).filter(x=>!x.title).map(x=>norm(x.text)).join(' ');c.click();let changed=false, stable=0, last='';
-        for(let i=0;i<25;i++){await sleep(200);if(!r.card.isConnected)throw Error('تغير المنشور، حاول مرة أخرى.');const now=fullParts(r).filter(x=>!x.title).map(x=>norm(x.text)).join(' ');const remaining=controls(r);if(now.length>old.length||now!==old&&now.length>=old.length){changed=true;stable=now===last?stable+1:0;if(stable>=2)break;}last=now;}
-        if(!changed)throw Error('لم يفتح Quora بقية المنشور. افتحه يدويًا ثم أعد المحاولة.');expanded=true;more=controls(r);
-      }
+    let before=fullParts(r).filter(x=>!x.title),previewCount=before.length;
+    let more=controls(r), expanded=false;
+    if(more.length){mask(r,true);let rounds=0;
+      while(more.length&&rounds++<5){const c=more.find(localControl);if(!c)throw Error('افتح المنشور الكامل لترجمته؛ الرابط ينقلك إلى صفحة أخرى.');const old=signature(fullParts(r).filter(x=>!x.title));c.click();if(!await waitExpansion(r,old))throw Error('تعذر تحميل بقية المنشور. افتحه ثم أعد المحاولة.');expanded=true;more=controls(r);}
       if(more.length)throw Error('بقي جزء غير متاح من المنشور. افتحه بالكامل ثم أعد المحاولة.');
     }
     if(expanded&&before.length)splitPreview(r,before);
-    const ps=fullParts(r);const total=ps.reduce((sum,x)=>sum+x.text.length,0);
-    if(!ps.length||total>20000||ps.length>150||ps.some(x=>x.text.length>12000))throw Error('المنشور طويل جدًا أو لم يمكن قراءته بالكامل.');
-    r.parts=ps;let index=0;const bodyCount=ps.filter(x=>!x.title).length;r.fold=expanded&&previewCount>0&&bodyCount>previewCount;r.expanded=!r.fold;
+    const ps=fullParts(r);r.parts=ps;let index=0;const bodyCount=ps.filter(x=>!x.title).length;r.fold=expanded&&previewCount>0&&bodyCount>previewCount;r.expanded=!r.fold;
     for(const p of ps)p.preview=!p.title&&index++<previewCount;
-    // Fold the original body immediately while the translation runs; expand if its markup cannot safely be folded.
     if(r.fold){r.rendered=ps.filter(p=>!p.title&&p.preview).map(p=>({el:p.el,out:{hidden:true},preview:true}));fold(r);r.rendered=[];}
-    const id=String(++seq);records.set(id,r);queue.push({id,blocks:ps.map((x,i)=>({id:i,text:x.text}))});setButton(r,'جارٍ الترجمة…');
+    enqueue(r,ps);
   }
+  function clearRendered(r){for(const x of r.rendered){x.out.remove();x.el.classList.remove('lingo-source-hidden');}r.rendered=[];}
+  function failure(r,msg){r.b.disabled=false;r.note.textContent=msg;setButton(r,'إعادة المحاولة');if(!r.done){mask(r,false);r.body.classList.remove('lingo-folded');r.more?.remove();r.more=null;r.fold=false;}else{r.note.textContent=msg+' — اضغط لإعادة المحاولة';}}
+  async function completeAfterMore(r,old){r.b.disabled=true;r.recovering=true;mask(r,true);setButton(r,'جارٍ تجهيز الباقي…');r.note.textContent='يظهر باقي المنشور بعد اكتمال ترجمته';try{if(!await waitExpansion(r,old))throw Error('تعذر تحميل بقية المنشور');r.fold=false;r.expanded=true;r.body.classList.remove('lingo-folded');r.more?.remove();r.more=null;clearRendered(r);enqueue(r,fullParts(r));}catch(e){failure(r,e.message);}finally{r.recovering=false;}}
+  // Native Quora can replace a preview with new nodes. Catch a user expansion
+  // even when the initial detector could not discover the control.
+  document.addEventListener('click',e=>{if(!e.isTrusted||e.target.closest?.(own))return;for(const r of cards){if(!r.done||!r.visible||r.b.disabled||!r.card.contains(e.target))continue;let c=e.target;while(c&&c!==r.card&&!isMore(c))c=c.parentElement;if(c&&c!==r.card&&controlScope(r,c)&&localControl(c)){const old=signature(r.parts.filter(x=>!x.title));completeAfterMore(r,old);break;}}},true);
   function add(r){
     if(!r.body.isConnected||!sourceText(r.body)||[...cards].some(x=>x.card===r.card||x.body===r.body))return;
     const bar=document.createElement('div');bar.className='lingo-tools';const b=document.createElement('button');b.type='button';b.className='lingo-btn';const label=document.createElement('span');b.append(label);const note=document.createElement('span');note.className='lingo-note';note.dir='auto';note.setAttribute('aria-live','polite');bar.append(b,note);r.body.insertAdjacentElement('beforebegin',bar);
-    Object.assign(r,{bar,b,label,note,parts:[],rendered:[],done:false,visible:true,expanded:true});setButton(r,'✦ ترجمة');cards.add(r);
-    b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!e.isTrusted||b.disabled)return;if(r.done){toggle(r);return;}start(r).catch(err=>{r.b.disabled=false;setButton(r,'إعادة المحاولة');r.note.textContent=err.message;});});
+    Object.assign(r,{bar,b,label,note,parts:[],rendered:[],done:false,visible:true,expanded:true,cache:new Map(),guard:false,recovering:false});setButton(r,'✦ ترجمة');cards.add(r);
+    b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!e.isTrusted||b.disabled)return;if(r.done&&!r.guard){toggle(r);return;}if(r.done&&r.guard){r.b.disabled=true;try{clearRendered(r);enqueue(r,fullParts(r));}catch(err){failure(r,err.message);}return;}start(r).catch(err=>failure(r,err.message));});
   }
   function scan(){for(const r of cards){if(!r.card.isConnected||(!r.body.isConnected&&!currentBody(r))){r.bar.remove();r.more?.remove();cards.delete(r);}}for(const [id,r] of records)if(!cards.has(r))records.delete(id);
     const roots=[...document.querySelectorAll(content)].filter(e=>!e.parentElement?.closest(content));const list=roots.length?roots:[...document.querySelectorAll(article)].filter(e=>!e.parentElement?.closest(article));list.slice(0,150).forEach(body=>add(identify(body)));}
-  let timer;new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(scan,200);}).observe(document.body||document.documentElement,{childList:true,subtree:true});window.addEventListener('resize',()=>cards.forEach(fitFold));scan();
-  window.__lingoQuora={take(){return queue.shift()||null;},finish(id,payload,error,mode){const r=records.get(id);if(!r)return;records.delete(id);r.b.disabled=false;const fail=msg=>{r.note.textContent=msg;setButton(r,'إعادة المحاولة');r.body.classList.remove('lingo-folded');r.more?.remove();r.more=null;r.fold=false;};if(error){fail(payload);return;}let rows;try{rows=JSON.parse(payload);}catch(e){fail('صيغة الترجمة غير صالحة');return;}
-    if(!Array.isArray(rows)||rows.length!==r.parts.length||new Set(rows.map(x=>x.id)).size!==rows.length||rows.some(x=>!Number.isInteger(x.id)||x.id<0||x.id>=r.parts.length||typeof x.text!=='string'||!x.text.trim())){fail('لم تكتمل ترجمة الفقرات');return;}
-    if(r.parts.some(x=>!x.el.isConnected||sourceText(x.el)!==x.text)){fail('تغير المنشور. أعد المحاولة.');return;}
-    for(const row of rows){const p=r.parts[row.id],el=p.el;const out=document.createElement(el.matches('li')?'li':'div');out.className='lingo-inline';out.dir='auto';out.textContent=row.text;const emphasis=el.querySelector('strong,b,em,i');const css=getComputedStyle(emphasis&&sourceText(emphasis)===p.text?emphasis:el);for(const k of ['fontSize','fontWeight','fontStyle','fontFamily','color'])out.style[k]=css[k];if(el.matches('li')){out.style.listStyleType='none';out.style.counterIncrement='list-item 0';}el.insertAdjacentElement('afterend',out);r.rendered.push({el,out,title:p.title,preview:p.preview});el.classList.toggle('lingo-source-hidden',mode==='only');}
-    r.done=true;r.mode=mode;r.visible=true;setButton(r,'إخفاء');r.note.textContent='';fitFold(r);
+  function samePost(old,now){const a=old.find(x=>x.title),b=now.find(x=>x.title);if(a&&b&&norm(a.text)!==norm(b.text))return false;const prev=signature(old.filter(x=>!x.title)).replace(/[.…]+$/,'');const next=signature(now.filter(x=>!x.title));return !!prev&&next.startsWith(prev)&&next.length>=prev.length;}
+  function reconcile(r){if(!r.done||!r.visible||r.b.disabled||r.guard||r.recovering)return;const b=currentBody(r);if(!b)return;const ps=fullParts(r);if(!ps.length||!samePost(r.parts,ps))return;const changed=ps.length!==r.parts.length||ps.some((p,i)=>p.text!==r.parts[i]?.text||p.el!==r.parts[i]?.el)||r.rendered.some(x=>!x.out.isConnected);if(!changed)return;mask(r,true);r.b.disabled=true;r.note.textContent='جارٍ تجهيز باقي الترجمة…';clearRendered(r);if(ps.some(p=>!r.cache.has(p.text))){r.fold=false;r.expanded=true;r.body.classList.remove('lingo-folded');r.more?.remove();r.more=null;}try{enqueue(r,fullParts(r));}catch(e){failure(r,e.message);}}
+  let timer;new MutationObserver(()=>{for(const r of cards){if(r.guard){const b=currentBody(r);if(b&&!b.classList.contains('lingo-awaiting'))b.classList.add('lingo-awaiting');}else reconcile(r);}clearTimeout(timer);timer=setTimeout(scan,200);}).observe(document.body||document.documentElement,{childList:true,characterData:true,subtree:true});window.addEventListener('resize',()=>cards.forEach(fitFold));scan();
+  function render(r){clearRendered(r);for(const p of r.parts){const el=p.el;const out=document.createElement(el.matches('li')?'li':'div');out.className='lingo-inline';out.dir='auto';out.textContent=r.cache.get(p.text);const emphasis=el.querySelector('strong,b,em,i');const css=getComputedStyle(emphasis&&sourceText(emphasis)===p.text?emphasis:el);for(const k of ['fontSize','fontWeight','fontStyle','fontFamily','color'])out.style[k]=css[k];if(el.matches('li')){out.style.listStyleType='none';out.style.counterIncrement='list-item 0';}el.insertAdjacentElement('afterend',out);r.rendered.push({el,out,title:p.title,preview:p.preview});el.classList.toggle('lingo-source-hidden',r.mode==='only');}r.done=true;r.visible=true;r.b.disabled=false;setButton(r,'إخفاء');r.note.textContent='';mask(r,false);fitFold(r);}
+  window.__lingoQuora={take(){return queue.shift()||null;},finish(id,payload,error,mode){const r=records.get(id);if(!r)return;records.delete(id);if(error){failure(r,payload);return;}let rows;try{rows=JSON.parse(payload);}catch(e){failure(r,'صيغة الترجمة غير صالحة');return;}
+    if(!Array.isArray(rows)||rows.length!==r.pending.length||new Set(rows.map(x=>x.id)).size!==rows.length||rows.some(x=>!Number.isInteger(x.id)||x.id<0||x.id>=r.pending.length||typeof x.text!=='string'||!x.text.trim())){failure(r,'لم تكتمل ترجمة الفقرات');return;}
+    for(const row of rows)r.cache.set(r.pending[row.id].text,row.text);r.mode=mode;
+    const now=fullParts(r);if(r.parts.some(x=>!x.el.isConnected||sourceText(x.el)!==x.text)||signature(now)!==signature(r.parts)){if(!samePost(r.parts,now)){failure(r,'تغير المنشور. أعد المحاولة.');return;}mask(r,true);r.fold=false;r.expanded=true;r.body.classList.remove('lingo-folded');r.more?.remove();r.more=null;try{enqueue(r,now);}catch(e){failure(r,e.message);}return;}
+    render(r);
   }};
 })();

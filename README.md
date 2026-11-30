@@ -39,3 +39,9 @@ If the course app connects but Quora fails, verify that both package IDs have th
 
 ## v0.5.0 — Unified post translation
 One compact action per discovered answer card. The title and body share one job (bounded API batches). On explicit tap, expand supported local read-more controls, collect full text, translate, and retain the folded preview where markup permits. The custom more/less control reveals existing translations without sending a second request. If Quora requires navigation or refuses expansion, open the full post manually. No access restriction bypass. Live site behavior requires Android testing.
+
+## v0.6.0 — Complete answer and delayed expansion recovery
+- Detect nested, unmarked inline `more` controls including ellipsis and parenthesized labels. Wait for asynchronously loaded answer text to stabilize before sending the translation job.
+- Keep a per-post in-memory translation cache. When Quora replaces or appends matching answer text, reuse exact translated blocks and request only new blocks. Hide the answer temporarily while completing delayed translations; on a recovery failure show retry rather than exposing untranslated additions.
+- Preserve the custom fold and existing translation when the full answer can be acquired during the initial tap. Content unavailable until actual navigation, access restrictions, or delayed server response cannot be guaranteed to be prefetched. Only the selected post is processed; no access restriction bypass.
+- Browser fixture tests: `python tests/reader.browser.py` (requires Playwright and Chromium at `/usr/bin/chromium`). Fixtures exercise nested controls, delayed multi-stage content, replacement, caching and retry; actual Quora mobile DOM still requires live testing.

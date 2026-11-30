@@ -1,14 +1,14 @@
-# Lingo AI — Quora Edition v0.3.0
+# Lingo AI — Quora Edition v0.4.0
 
 Android 8+ experimental Quora reader with per-post AI translation and local Sign in with ChatGPT (Token Sharing). Adapted from [Lingo AI Android](https://github.com/natso500/Lingo-AI-Android). No API key, relay service, external server or running Termux required for translation. The Android app opens the system browser for OAuth authorization, receives the redirect on a temporary loopback listener, validates identity and granted scope, and stores its credentials encrypted with Android Keystore. Translation itself uses OpenAI online, not offline inference. Eligible accounts only; plan limits apply. No paid API fallback.
 
 ## Usage | طريقة الاستخدام
 1. افتح الإعدادات ثم متابعة باستخدام ChatGPT وأكمل التفويض في متصفح الهاتف.
 2. عد إلى التطبيق واختر النموذج من النماذج التي أتاحها حسابك. اختر اللغة والأسلوب والتعليمات وطريقة العرض واحفظها.
-3. افتح Quora واضغط ترجمة AI أسفل المنشور. إذا لم يظهر الزر، حدد النص واضغط ترجمة المحدد.
+3. افتح Quora واضغط ترجمة AI أسفل المنشور. ستظهر الترجمة مباشرة تحت كل فقرة دون نافذة تأكيد افتراضيًا. إذا لم يظهر الزر، حدد النص واضغط ترجمة المحدد.
 4. فصل الحساب يمسح الجلسة محليًا فقط؛ لإلغاء التفويض أيضًا راجع إعدادات حساب ChatGPT.
 
-Selected text is sent directly to OpenAI. Quora markup and WebView login may change; live site interaction and OAuth were not verified. Never commit credentials or debug logs with personal data.
+Pressing Translate sends selected post blocks directly to OpenAI; confirmation before each request is optional and off by default. Nothing is sent merely by scrolling. Quora markup and WebView login may change; live site interaction and OAuth were not verified. Never commit credentials or debug logs with personal data.
 
 ## Termux / GitHub
 ```sh
@@ -29,3 +29,10 @@ Official integration reference: https://developers.openai.com/siwc/token-sharing
 Full-screen RTL settings, layered glass-inspired cards, dark color palette, gradient actions, clearer connection states and in-post translation cards. No hardware blur is required.
 
 If the course app connects but Quora fails, verify that both package IDs have the same Android network and VPN permissions. In Quora settings, turn on the optional Cloudflare encrypted DNS fallback and tap **فحص الاتصال**. System DNS remains first choice; only auth.openai.com and api.openai.com may be resolved through the fallback. The fallback does not change the network route or disable TLS checks. DNS queries may be seen by Cloudflare; account data and translation content are not sent there. The login preflight checks auth HTTPS and API DNS; successful preflight does not establish account authorization. OAuth login and on-device rendering still need live testing.
+
+## v0.4.0 — Inline reading and Glass selectors
+- Translate on explicit tap, without repeated confirmation (optional switch in Settings).
+- Translate paragraph blocks in bounded JSON batches; validate IDs before rendering. Render plain text directly below each source block, with automatic direction and inherited typography. Images remain in place. Question titles may have a separate button depending on the page markup.
+- Full-width glass bottom sheets for language, style, display mode and models.
+- Existing OAuth, encrypted session and optional DNS fallback preserved unchanged.
+- Quora DOM discovery is heuristic; complex mixed formatting and lists may differ from the source. Test with actual posts and account on Android.

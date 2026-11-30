@@ -115,7 +115,21 @@ final class ChatClient {
  }
  JSONArray models()throws Exception{JSONObject r=new JSONObject(request(RESOURCE+"/models",null,null,access()));JSONArray a=r.optJSONArray("models");if(a==null)a=r.optJSONArray("data");JSONArray out=new JSONArray();if(a!=null)for(int i=0;i<a.length();i++){JSONObject m=a.optJSONObject(i);if(m==null||m.has("visibility")&&!"list".equals(m.optString("visibility")))continue;String id=m.optString("slug",m.optString("id"));if(!id.isEmpty())out.put(new JSONObject().put("id",id).put("name",m.optString("display_name",id)));}return out;}
  String translate(String model,String text,TranslationProfile profile)throws Exception{
-  JSONObject body=new JSONObject().put("model",model).put("store",false).put("stream",true).put("instructions",profile.instructions()).put("input",new JSONArray().put(new JSONObject().put("role","user").put("content",text)));
+  return response(model,text,profile.instructions());
+ }
+ JSONArray translateBlocks(String model,JSONArray blocks,TranslationProfile profile)throws Exception{
+  JSONArray result=new JSONArray();
+  for(int start=0;start<blocks.length();){
+   JSONArray batch=new JSONArray();int size=0;
+   while(start<blocks.length()&&batch.length()<20){JSONObject item=blocks.getJSONObject(start);int length=item.getString("text").length();if(batch.length()>0&&size+length>7000)break;batch.put(item);size+=length;start++;}
+   String raw=response(model,batch.toString(),profile.instructions()+"\nThe input is a JSON array of blocks with integer id and text. Translate each independently; return ONLY a JSON array with the same ids and translated text, no omitted, merged or split blocks. No markdown fences.");
+   JSONArray rows=new JSONArray(raw.replaceAll("(?s)^```(?:json)?\\s*|\\s*```$", ""));Set<Integer> expected=new HashSet<>();for(int i=0;i<batch.length();i++)expected.add(batch.getJSONObject(i).getInt("id"));
+   if(rows.length()!=expected.size())throw new IOException("عدد الفقرات غير مطابق");
+   for(int i=0;i<rows.length();i++){JSONObject row=rows.getJSONObject(i);Object id=row.get("id");String t=row.getString("text");if(!(id instanceof Integer)||!expected.remove((Integer)id)||t.trim().isEmpty()||t.length()>24000)throw new IOException("صيغة الترجمة غير مطابقة");result.put(new JSONObject().put("id",id).put("text",t));}
+  }return result;
+ }
+ private String response(String model,String text,String instructions)throws Exception{
+  JSONObject body=new JSONObject().put("model",model).put("store",false).put("stream",true).put("instructions",instructions).put("input",new JSONArray().put(new JSONObject().put("role","user").put("content",text)));
   String s=request(RESOURCE+"/responses",body.toString(),"application/json",access());StringBuilder output=new StringBuilder();boolean completed=false;for(String line:s.split("\n")){if(!line.startsWith("data:"))continue;String p=line.substring(5).trim();if(p.isEmpty()||p.equals("[DONE]"))continue;JSONObject e=new JSONObject(p);String type=e.optString("type");if(type.equals("response.output_text.delta"))output.append(e.optString("delta"));if(type.equals("response.completed"))completed=true;if(Arrays.asList("response.failed","response.incomplete","error").contains(type))throw new IOException("لم تكتمل الترجمة");}if(!completed||output.toString().trim().isEmpty())throw new IOException("انقطع الاتصال أو لم تكتمل الترجمة");return output.toString().trim();
  }
 }

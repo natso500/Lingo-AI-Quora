@@ -6,3 +6,7 @@
 - Errors: plain Arabic, actionable, no token or credential output.
 - Network fallback is explicit opt-in; connection and model state update separately.
 - Glass-inspired visual effects, not true background blur. Verify contrast and layout on physical Android devices.
+
+- Selectors: glass bottom sheet, scrollable rows, active choice highlighted with a check mark, full-width 52dp touch targets.
+- Reader: transparent inline text below each original paragraph, inherited font, auto direction, no enclosing translation card. Errors stay beside the translation button.
+- Translation is user-initiated; optional confirmation setting defaults off.

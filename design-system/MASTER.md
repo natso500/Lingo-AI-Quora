@@ -10,3 +10,5 @@
 - Selectors: glass bottom sheet, scrollable rows, active choice highlighted with a check mark, full-width 52dp touch targets.
 - Reader: transparent inline text below each original paragraph, inherited font, auto direction, no enclosing translation card. Errors stay beside the translation button.
 - Translation is user-initiated; optional confirmation setting defaults off.
+
+- One small translation action per answer card, 44px touch target. Title and body in a single job; expanded content is revealed by the local more/less control when possible.

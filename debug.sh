@@ -22,9 +22,9 @@ out="artifacts/$run"; mkdir -p "$out"
 gh run download "$run" -n lingo-quora-debug -D "$out"
 printf '\nAPK: %s/%s/app-debug.apk\n' "$PWD" "$out"
 if command -v termux-open >/dev/null; then
- if [ -d "$HOME/storage/downloads" ] && cp "$out/app-debug.apk" "$HOME/storage/downloads/Lingo-AI-Quora-v0.4.0.apk"; then
-  printf 'Downloads: %s/storage/downloads/Lingo-AI-Quora-v0.4.0.apk\n' "$HOME"
-  termux-open "$HOME/storage/downloads/Lingo-AI-Quora-v0.4.0.apk" || true
+ if [ -d "$HOME/storage/downloads" ] && cp "$out/app-debug.apk" "$HOME/storage/downloads/Lingo-AI-Quora-v0.5.0.apk"; then
+  printf 'Downloads: %s/storage/downloads/Lingo-AI-Quora-v0.5.0.apk\n' "$HOME"
+  termux-open "$HOME/storage/downloads/Lingo-AI-Quora-v0.5.0.apk" || true
  else
   termux-open "$out/app-debug.apk" || true
  fi

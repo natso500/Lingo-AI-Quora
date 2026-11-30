@@ -36,3 +36,6 @@ If the course app connects but Quora fails, verify that both package IDs have th
 - Full-width glass bottom sheets for language, style, display mode and models.
 - Existing OAuth, encrypted session and optional DNS fallback preserved unchanged.
 - Quora DOM discovery is heuristic; complex mixed formatting and lists may differ from the source. Test with actual posts and account on Android.
+
+## v0.5.0 — Unified post translation
+One compact action per discovered answer card. The title and body share one job (bounded API batches). On explicit tap, expand supported local read-more controls, collect full text, translate, and retain the folded preview where markup permits. The custom more/less control reveals existing translations without sending a second request. If Quora requires navigation or refuses expansion, open the full post manually. No access restriction bypass. Live site behavior requires Android testing.

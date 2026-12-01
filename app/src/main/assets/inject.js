@@ -7,7 +7,9 @@
   const article='article,[role="article"],[data-testid="feed-item"],[data-testid="answer-card"],[class*="puppeteer_test_answer_card"]';
   // Match comment text, never the entire thread or author/action container.
   const commentContent='[class*="puppeteer_test_comment_content"],[class*="puppeteer_test_comment_text"],[data-testid="comment-content"],[data-testid="comment-text"],[data-testid="comment-body"],.q-comment-content,.q-comment-text';
-  const commentScope=commentContent+', [data-testid="comment"], [data-testid="comment-item"], [class*="puppeteer_test_comment_item"]';
+  const commentItem='[data-testid="comment"],[data-testid="comment-item"],[data-testid="reply"],[data-testid="reply-item"],[data-comment-id],[class*="puppeteer_test_comment_item"],[class*="puppeteer_test_comment_row"],[class*="CommentItem"],[class*="CommentRow"],.q-comment';
+  const commentRegion='[data-testid="comments"],[data-testid="comment-list"],[data-testid="comment-thread"],[class*="puppeteer_test_comment_list"],[class*="puppeteer_test_comment_thread"],[aria-label="Comments" i],[aria-label="التعليقات"]';
+  const commentScope=commentContent+','+commentItem+','+commentRegion+', [data-lingo-comment-source]';
   const own='.lingo-tools,.lingo-inline,.lingo-more';
   const media='img,picture,video,audio,iframe,table,svg,canvas,object,embed,figure,[role="img"],[style*="background-image"]';
   const hasMedia=e=>e.matches(media)||!!e.querySelector(media);
@@ -127,17 +129,70 @@
   }
   function commentText(el){return sourceText(el);}
   function resetComment(r){r.out?.remove();r.out=null;r.text=null;r.requestText=null;r.note.textContent='';busy(r,false);setButton(r,'✦ ترجمة');}
+  const replyAction='button,[role="button"],a,span,[aria-label],[data-testid]';
+  const replyLabel=t=>/^(?:reply|رد|الرد|répondre|responder|antworten|yanıtla)$/i.test(norm(t));
+  const commentTextCandidate='[class*="comment_body" i],[class*="comment_text" i],[class*="commentContent" i],[class*="commentText" i],[data-testid*="comment-body" i],[data-testid*="comment-text" i],.q-text,[dir="auto"],p,blockquote,span,div';
+  const badCommentText=t=>!t||t.length>12000||/^(?:reply|رد|الرد|like|upvote|downvote|share|report|follow|more|see more|read more|view replies|write a comment|add a comment|comments?|إعجاب|مشاركة|المزيد|عرض المزيد|عرض الردود|اكتب تعليقًا|التعليقات|\d+[\s.,KkMm]*|\d+\s*(?:[smhdwy]|minutes?|hours?|days?|weeks?|months?|years?)\s*(?:ago)?)$/i.test(t);
+  const isReply=e=>{if(e.closest(own))return false;const label=e.getAttribute('aria-label'),tip=e.getAttribute('title');if(replyLabel(label)||replyLabel(tip))return visible(e);if(e.childElementCount>4)return false;const t=e.textContent||'';return t.length<40&&replyLabel(t)&&visible(e);};
+  function eligibleCommentText(e,scope,anchor){
+    if(!e||!visible(e)||e.closest(own)||e.closest(ignore)||e.closest('a,form,input,textarea,[contenteditable="true"],header,nav,footer')||e.matches(content+','+article+','+strongTitle+','+commentRegion+','+commentItem)||e.querySelector(content+','+article+','+strongTitle+','+commentRegion+','+commentItem)||hasMedia(e)||e.querySelector('button,[role="button"],input,textarea,[contenteditable="true"],a[href*="/profile/"]')||e.closest('a[href*="/profile/"]'))return false;
+    if(anchor&&(e.contains(anchor)||!(e.compareDocumentPosition(anchor)&Node.DOCUMENT_POSITION_FOLLOWING)))return false;
+    if(!scope&&e.closest(content+','+strongTitle))return false;
+    if(scope&&e.closest(commentItem)&&e.closest(commentItem)!==scope&&scope.matches(commentItem))return false;
+    const t=norm(commentText(e));return !badCommentText(t)&&!replyLabel(t);
+  }
+  function pickComment(scope,anchor){
+    const options=[...scope.querySelectorAll(commentTextCandidate)].filter(e=>eligibleCommentText(e,scope.matches(commentItem+','+commentRegion)||scope.closest(commentRegion)?scope:null,anchor));
+    // Prefer explicit body markers, then rich text / paragraphs over generic wrappers.
+    const semantic=options.filter(e=>e.matches('[class*="comment_body" i],[class*="comment_text" i],[class*="commentContent" i],[class*="commentText" i],[data-testid*="comment-body" i],[data-testid*="comment-text" i]'));
+    const rich=options.filter(e=>e.matches('.q-text,[dir="auto"],p,blockquote'));
+    const pool=semantic.length?semantic:rich.length?rich:options;
+    if(!pool.length)return null;
+    // Choose the final independent text block before Reply, not the author's header.
+    const leaves=pool.filter(e=>!pool.some(x=>x!==e&&e.contains(x)&&norm(commentText(e))===norm(commentText(x))));
+    return leaves[leaves.length-1]||null;
+  }
+  function commentCandidates(){
+    const found=new Set([...document.querySelectorAll(commentContent)].filter(e=>visible(e)&&!e.parentElement?.closest(commentContent)));
+    const add=e=>{if(e&&![...found].some(x=>x.contains(e)||e.contains(x)))found.add(e);};
+    for(const row of document.querySelectorAll(commentItem)){
+      if(!visible(row)||[...found].some(e=>row.contains(e)&&e.closest(commentItem)===row))continue;
+      const anchor=[...row.querySelectorAll(replyAction)].find(e=>isReply(e)&&e.closest(commentItem)===row);
+      if(anchor)add(pickComment(row,anchor));else add(pickComment(row,null));
+    }
+    // Some Quora layouts have only generic q-box/q-text and a Reply action.
+    // Bound the search to nearby ancestors and never climb into an entire feed.
+    for(const anchor of document.querySelectorAll(replyAction)){
+      if(!isReply(anchor)||[...anchor.children].some(isReply))continue;
+      const row=anchor.closest(commentItem);if(row&&[...found].some(e=>row.contains(e)&&e.closest(commentItem)===row))continue;
+      const region=anchor.closest(commentRegion);
+      let child=anchor;
+      for(let parent=anchor.parentElement,i=0;parent&&i<6;child=parent,parent=parent.parentElement,i++){
+        if(parent.matches(article+',main,body,html,[role="main"],'+content)||parent.querySelector(content+','+strongTitle))break;
+        if([...parent.querySelectorAll('button,[role="button"],a')].filter(isReply).length>1)break;
+        // Require a separate preceding branch, not the action row itself.
+        const prev=[...parent.children].filter(e=>e!==child&&(e.compareDocumentPosition(child)&Node.DOCUMENT_POSITION_FOLLOWING));
+        const pool=prev.flatMap(e=>[e,...e.querySelectorAll(commentTextCandidate)]).filter(e=>eligibleCommentText(e,region,anchor));
+        const rich=pool.filter(e=>e.matches('.q-text,[dir="auto"],p,blockquote'));
+        const choices=rich.length?rich:pool;
+        const leaves=choices.filter(e=>!choices.some(x=>x!==e&&e.contains(x)&&norm(commentText(e))===norm(commentText(x))));const selected=leaves[leaves.length-1];
+        if(selected){add(selected);break;}
+        if(parent===region)break;
+      }
+    }
+    return found;
+  }
   function scanComments(){
     for(const [el,r] of comments){
-      if(!el.isConnected||!r.bar.isConnected){r.bar.remove();r.out?.remove();comments.delete(el);continue;}
+      if(!el.isConnected||!r.bar.isConnected){el.removeAttribute("data-lingo-comment-source");r.bar.remove();r.out?.remove();comments.delete(el);continue;}
       if(!r.b.disabled&&r.text!==null&&commentText(el)!==r.text)resetComment(r);
     }
-    for(const el of document.querySelectorAll(commentContent)){
+    for(const el of commentCandidates()){
       if(comments.has(el)||el.closest(own)||el.parentElement?.closest(commentContent)||!visible(el)||!commentText(el))continue;
       const bar=document.createElement('span');bar.className='lingo-tools lingo-comment-tools';
       const b=document.createElement('button');b.type='button';b.className='lingo-btn';const label=document.createElement('span');b.append(label);
       const note=document.createElement('span');note.className='lingo-note';note.setAttribute('aria-live','polite');note.dir='auto';bar.append(b,note);
-      el.insertAdjacentElement('afterend',bar);
+      el.setAttribute('data-lingo-comment-source','');el.insertAdjacentElement('afterend',bar);
       const r={comment:true,el,bar,b,label,note,text:null,requestText:null,out:null,rendered:[]};comments.set(el,r);setButton(r,'✦ ترجمة');
       b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(!e.isTrusted||b.disabled)return;
         const text=commentText(el);if(!text)return;
@@ -160,7 +215,7 @@
     revealNew({visible:true,rendered:[{out,fresh:true}]});
   }
   function scan(){for(const r of cards){if(!r.card.isConnected||(!r.body.isConnected&&!currentBody(r))){r.bar.remove();r.more?.remove();cards.delete(r);}}for(const [id,r] of records)if(r.comment?!comments.has(r.el):!cards.has(r))records.delete(id);
-    const roots=[...document.querySelectorAll(content)].filter(e=>!e.parentElement?.closest(content));const list=roots.length?roots:[...document.querySelectorAll(article)].filter(e=>!e.parentElement?.closest(article));const known=new Set([...cards].map(r=>r.body));list.slice(0,150).forEach(body=>{if(!known.has(body))add(identify(body));});scanComments();}
+    scanComments();const roots=[...document.querySelectorAll(content)].filter(e=>!e.parentElement?.closest(content));const list=roots.length?roots:[...document.querySelectorAll(article)].filter(e=>!e.parentElement?.closest(article));const known=new Set([...cards].map(r=>r.body));list.slice(0,150).forEach(body=>{if(!known.has(body))add(identify(body));});}
   function samePost(old,now){const a=old.find(x=>x.title),b=now.find(x=>x.title);if(a&&b&&norm(a.text)!==norm(b.text))return false;const prev=signature(old.filter(x=>!x.title)).replace(/[.…]+$/,'');const next=signature(now.filter(x=>!x.title));return !!prev&&next.startsWith(prev)&&next.length>=prev.length;}
   function reconcile(r){if(!r.done||!r.visible||r.b.disabled||r.guard||r.recovering||r.retry)return;const b=currentBody(r);if(!b)return;const ps=fullParts(r);if(!ps.length||!samePost(r.parts,ps))return;const changed=ps.length!==r.parts.length||ps.some((p,i)=>p.text!==r.parts[i]?.text||p.el!==r.parts[i]?.el)||r.rendered.some(x=>!x.out.isConnected);if(!changed)return;mask(r,true);stage(r,'جارٍ تجهيز الباقي…','تحديث ترجمة الفقرات الجديدة');if(ps.some(p=>!r.cache.has(p.text))){r.fold=false;r.expanded=true;r.body.classList.remove('lingo-folded');r.more?.remove();r.more=null;}try{enqueue(r,fullParts(r));}catch(e){failure(r,e.message);}}
   // Ignore our own translation/button mutations and batch native mutations.
@@ -169,9 +224,12 @@
   const isOwn=n=>{const e=n.nodeType===1?n:n.parentElement;return !!e?.closest(own);};
   const siteMutation=m=>!isOwn(m.target)&&(m.type!=='childList'||[...m.addedNodes,...m.removedNodes].some(n=>!isOwn(n)));
   function flush(){timer=null;const batch=[...dirty];dirty.clear();if(needsScan){needsScan=false;scan();}for(const r of batch){if(!cards.has(r))continue;if(!r.guard&&!r.b.disabled)reconcile(r);}}
-  new MutationObserver(ms=>{for(const m of ms){if(!siteMutation(m))continue;const target=m.target.nodeType===1?m.target:m.target.parentElement;if(target?.closest(commentScope)){needsScan=true;continue;}for(const r of cards){if(target&&r.card.contains(target))dirty.add(r);}if(m.type==='childList'&&[...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&(n.matches(content+','+article+','+commentScope)||n.querySelector(content+','+article+','+commentScope))))needsScan=true;}
+  new MutationObserver(ms=>{for(const m of ms){if(!siteMutation(m))continue;const target=m.target.nodeType===1?m.target:m.target.parentElement;if(target?.closest(commentScope)||target&&isReply(target)){needsScan=true;continue;}for(const r of cards){if(target&&r.card.contains(target))dirty.add(r);}if(m.type==='childList'&&[...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&(n.matches(content+','+article+','+commentScope)||n.querySelector(content+','+article+','+commentScope)||isReply(n)||[...n.querySelectorAll(replyAction)].some(isReply))))needsScan=true;}
     if(timer===null&&(needsScan||dirty.size))timer=setTimeout(flush,120);
-  }).observe(document.body||document.documentElement,{childList:true,characterData:true,subtree:true});window.addEventListener('resize',()=>cards.forEach(fitFold));document.addEventListener('load',e=>{if(e.target.matches?.('img,video'))for(const r of cards)if(r.fold&&!r.expanded&&r.body.contains(e.target))fitFold(r);},true);scan();
+  }).observe(document.body||document.documentElement,{childList:true,characterData:true,subtree:true});
+  // Comment drawers may be mounted hidden, then revealed without child mutations.
+  let commentRefresh=[];document.addEventListener('click',e=>{if(!e.isTrusted||e.target.closest?.(own))return;const c=e.target.closest?.('button,[role="button"],a,[aria-label],[title]')||e.target;const hint=[c.getAttribute?.('aria-label'),c.getAttribute?.('title'),c.getAttribute?.('data-testid'),c.textContent?.slice(0,90)].join(' ');if(!/comment|repl|تعليق|رد|répon|coment/i.test(hint)&&!c.closest?.(commentScope))return;commentRefresh.forEach(clearTimeout);commentRefresh=[180,650,1500].map(ms=>setTimeout(scanComments,ms));},true);
+  window.addEventListener('resize',()=>cards.forEach(fitFold));document.addEventListener('load',e=>{if(e.target.matches?.('img,video'))for(const r of cards)if(r.fold&&!r.expanded&&r.body.contains(e.target))fitFold(r);},true);scan();
   function revealNew(r){
     if(!r.visible)return;
     let index=0;

@@ -150,5 +150,26 @@ with sync_playwright() as p:
     page.evaluate('j=>window.__lingoQuora.finish(j.id,"network failure",true,"both")',j)
     assert page.locator('.lingo-comment-tools .lingo-btn').last.is_enabled()
     assert page.get_by_text('New reply.',exact=True).is_visible()
+    # Generic mobile Quora markup: no explicit comment-content marker.
+    fixture(page,'''<article><h2 data-testid="question-title">Question?</h2><div data-testid="answer-content"><p>Answer stays separate.</p></div><div class="q-box"><div class="q-box"><a href="/profile/Alice">Alice</a><span class="q-text">2h</span></div><div class="q-text"><span dir="auto">Generic comment body.</span></div><div class="q-box"><span role="button">Reply</span></div></div><div class="q-box"><a href="/profile/Bob">Bob</a><div class="q-text">Another generic comment.</div><button aria-label="Reply"><svg></svg></button></div></article>''')
+    assert page.locator('.lingo-comment-tools').count()==2
+    assert page.locator('.lingo-tools:not(.lingo-comment-tools)').count()==1
+    page.locator('.lingo-comment-tools .lingo-btn').first.click();j=job(page)
+    assert [b['text'] for b in j['blocks']]==['Generic comment body.'],j
+    finish(page,j)
+    assert page.locator('.lingo-comment-inline').count()==1
+    page.evaluate("window.__testJob=null;document.querySelector('article').insertAdjacentHTML('beforeend','<div class=q-box><a href=/profile/Charlie>Charlie</a><p>Delayed generic reply.</p><span role=button>Reply</span></div>')")
+    page.wait_for_function("document.querySelectorAll('.lingo-comment-tools').length===3")
+    page.locator('.lingo-comment-tools .lingo-btn').last.click();j=job(page)
+    assert [b['text'] for b in j['blocks']]==['Delayed generic reply.'],j
+    finish(page,j)
+    # Hidden drawer revealed via style change rather than new nodes.
+    fixture(page,'''<article><div data-testid="answer-content"><p>Answer.</p></div><button onclick="document.getElementById('drawer').style.display='block'">Comments</button><div id="drawer" style="display:none"><div data-comment-id="1"><a href="/profile/X">X</a><div class="q-text">Hidden comment.</div><button>Reply</button></div></div></article>''')
+    assert page.locator('.lingo-comment-tools').count()==0
+    page.get_by_role('button',name='Comments').click()
+    page.wait_for_function("document.querySelectorAll('.lingo-comment-tools').length===1")
+    page.locator('.lingo-comment-tools .lingo-btn').click();j=job(page)
+    assert [b['text'] for b in j['blocks']]==['Hidden comment.'],j
+    finish(page,j)
     browser.close()
 print('Reader browser fixtures passed (multi-card, full expansion, inline toggle, mid-paragraph, navigation guard, nested plain span, delayed content, late append, DOM replacement)')

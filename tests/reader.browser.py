@@ -171,5 +171,23 @@ with sync_playwright() as p:
     page.locator('.lingo-comment-tools .lingo-btn').click();j=job(page)
     assert [b['text'] for b in j['blocks']]==['Hidden comment.'],j
     finish(page,j)
+    # Arabic mobile layout: plain div action, RTL marks, vote counts, no comment markers.
+    fixture(page,'''<html lang="ar" dir="rtl"><article><h2 data-testid="question-title">عنوان المنشور</h2><div data-testid="answer-content"><p>النص الأصلي.</p></div><div class="q-box"><div>تعليقات</div><div class="q-box"><div><img width="30" height="30"><a href="/profile/Alice">مستخدم</a><span>2 سنتان</span></div><div class="q-text"><div>رأيت هذه الأكواد في المسلسلات الطبية،</div><div>حركة ذكية صراحة.</div></div><div class="q-box"><div>2</div><div class="q-click">\u200fرَدّ\u200f</div><div>...</div></div></div><div class="q-box"><div><a href="/profile/Bob">محمود</a><span>2 سنتان</span></div><div class="q-text">تعليق آخر مستقل.</div><div class="q-box"><div>2</div><div>رد</div></div></div></div></article></html>''')
+    assert page.locator('.lingo-comment-tools').count()==2
+    page.locator('.lingo-comment-tools .lingo-btn').first.click();j=job(page)
+    assert 'رأيت هذه الأكواد' in j['blocks'][0]['text'] and 'حركة ذكية' in j['blocks'][0]['text'],j
+    assert 'مستخدم' not in j['blocks'][0]['text'] and 'سنتان' not in j['blocks'][0]['text'],j
+    finish(page,j)
+    page.evaluate('window.__testJob=null');page.locator('.lingo-comment-tools .lingo-btn').last.click();j=job(page)
+    assert [b['text'] for b in j['blocks']]==['تعليق آخر مستقل.'],j
+    finish(page,j)
+    # Icon-only drawer opener without an aria-label.
+    fixture(page,'''<article><div data-testid="answer-content"><p>Answer.</p></div><button id="icon" onclick="document.getElementById('drawer').style.display='block'">💬</button><div id="drawer" style="display:none"><div><div class="q-text">تعليق مخفي.</div><div><div>رد</div></div></div></div></article>''')
+    assert page.locator('.lingo-comment-tools').count()==0
+    page.locator('#icon').click()
+    page.wait_for_function("document.querySelectorAll('.lingo-comment-tools').length===1")
+    page.locator('.lingo-comment-tools .lingo-btn').click();j=job(page)
+    assert [b['text'] for b in j['blocks']]==['تعليق مخفي.'],j
+    finish(page,j)
     browser.close()
 print('Reader browser fixtures passed (multi-card, full expansion, inline toggle, mid-paragraph, navigation guard, nested plain span, delayed content, late append, DOM replacement)')

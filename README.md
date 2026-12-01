@@ -1,4 +1,4 @@
-# Lingo AI — Quora Edition v0.11.0
+# Lingo AI — Quora Edition v0.12.0
 
 Android 8+ experimental Quora reader with per-post AI translation and local Sign in with ChatGPT (Token Sharing). Adapted from [Lingo AI Android](https://github.com/natso500/Lingo-AI-Android). No API key, relay service, external server or running Termux required for translation. The Android app opens the system browser for OAuth authorization, receives the redirect on a temporary loopback listener, validates identity and granted scope, and stores its credentials encrypted with Android Keystore. Translation itself uses OpenAI online, not offline inference. Eligible accounts only; plan limits apply. No paid API fallback.
 
@@ -70,3 +70,6 @@ New translation blocks fade and reveal from top to bottom in document order, wit
 ## v0.11.0 — Comment discovery recovery
 
 Broader comment row markers and bounded Reply-based discovery for generic mobile markup; delayed scans after comment controls reveal pre-mounted drawers. No automatic translation requests. Synthetic browser fixtures cover generic markup, delayed comments, and hidden drawers. Live site validation is still required.
+
+## v0.12.0 — Arabic mobile comment detection
+Recognizes plain div Reply actions, Arabic diacritics and bidi control characters, complete multi-paragraph comment bodies, icon-only drawers and debounced scroll discovery. Long-press Refresh to recheck comments and show local counts only; no text or credentials are collected or transmitted by diagnostics. Browser fixtures model Arabic mobile markup; actual Quora HTML is not available for verification.
